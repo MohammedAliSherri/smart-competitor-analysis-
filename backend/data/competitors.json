@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "name": "TechCorp Inc",
+    "website": "techcorp.com",
+    "status": "active",
+    "industry": "Technology",
+    "marketShare": 25.5,
+    "metrics": {
+      "webTraffic": 1489116,
+      "growthRate": -1.9155196796135465,
+      "customerSatisfaction": 95,
+      "socialMedia": {
+        "twitter": 9323,
+        "linkedin": 4032,
+        "facebook": 9852
+      }
+    },
+    "socialMedia": {
+      "twitter": 145000,
+      "linkedin": 89000,
+      "facebook": 320000
+    },
+    "lastScraped": "2025-12-24T03:26:10.875Z"
+  },
+  {
+    "id": 2,
+    "name": "InnovateLabs",
+    "website": "innovatelabs.io",
+    "status": "active",
+    "industry": "Technology",
+    "marketShare": 18.2,
+    "metrics": {
+      "webTraffic": 1154136,
+      "growthRate": -4.855641885871185,
+      "customerSatisfaction": 83,
+      "socialMedia": {
+        "twitter": 5507,
+        "linkedin": 765,
+        "facebook": 21919
+      }
+    },
+    "socialMedia": {
+      "twitter": 98000,
+      "linkedin": 125000,
+      "facebook": 210000
+    },
+    "lastScraped": "2025-12-24T03:26:30.931Z"
+  },
+  {
+    "id": 3,
+    "name": "FutureSystems",
+    "website": "futuresystems.com",
+    "status": "inactive",
+    "industry": "Technology",
+    "marketShare": 15.8,
+    "metrics": {
+      "webTraffic": 1332152,
+      "growthRate": -1.2400362280358923,
+      "customerSatisfaction": 80,
+      "socialMedia": {
+        "twitter": 8294,
+        "linkedin": 3881,
+        "facebook": 6506
+      }
+    },
+    "socialMedia": {
+      "twitter": 67000,
+      "linkedin": 45000,
+      "facebook": 180000
+    },
+    "lastScraped": "2025-12-24T03:26:31.612Z"
+  },
+  {
+    "id": 4,
+    "name": "DataViz Pro",
+    "website": "datavizpro.net",
+    "status": "active",
+    "industry": "Analytics",
+    "marketShare": 12.5,
+    "metrics": {
+      "webTraffic": 1470189,
+      "growthRate": 13.964579583203278,
+      "customerSatisfaction": 96,
+      "socialMedia": {
+        "twitter": 2660,
+        "linkedin": 796,
+        "facebook": 7361
+      }
+    },
+    "socialMedia": {
+      "twitter": 112000,
+      "linkedin": 156000,
+      "facebook": 95000
+    },
+    "lastScraped": "2025-12-24T03:26:31.665Z"
+  },
+  {
+    "id": 5,
+    "name": "CloudSync",
+    "website": "cloudsync.com",
+    "status": "active",
+    "industry": "Cloud Services",
+    "marketShare": 10.4,
+    "metrics": {
+      "webTraffic": 719488,
+      "growthRate": 7.375050262949738,
+      "customerSatisfaction": 86,
+      "socialMedia": {
+        "twitter": 10725,
+        "linkedin": 1437,
+        "facebook": 13335
+      }
+    },
+    "socialMedia": {
+      "twitter": 78000,
+      "linkedin": 203000,
+      "facebook": 142000
+    },
+    "lastScraped": "2025-12-24T03:26:42.096Z"
+  }
+]
