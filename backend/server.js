@@ -1,6 +1,10 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+
+// Load environment variables FIRST before importing other modules
+dotenv.config();
+
 import mongoose from 'mongoose';
 import dashboardRoutes from './routes/dashboard.js';
 import competitorsRoutes from './routes/competitors.js';
@@ -8,8 +12,8 @@ import alertsRoutes from './routes/alerts.js';
 import analyticsRoutes from './routes/analytics.js';
 import authRoutes from './routes/auth.js';
 import scrapeRoutes from './routes/scrape.js';
-
-dotenv.config();
+import aiRoutes from './routes/ai.routes.js';
+import reportsRoutes from './routes/reports.js';
 
 const app = express();
 
@@ -29,6 +33,8 @@ app.use('/api/alerts', alertsRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/scrape', scrapeRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/reports', reportsRoutes);
 
 // Error handling
 app.use((err, req, res, next) => {

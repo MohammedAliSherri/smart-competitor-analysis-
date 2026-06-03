@@ -1,44 +1,116 @@
 import express from 'express';
 import Competitor from '../models/Competitor.js';
-import { get, findById } from '../data/store.js';
+import { get, append, nextId } from '../data/store.js';
 
 const router = express.Router();
 
-// GET /api/competitors
+let competitorsCache = null;
+let cacheTime = 0;
+const CACHE_DURATION = 5000; // 5 seconds
+
 router.get('/', async (req, res) => {
   try {
+    const search = (req.query.search || '').toLowerCase().trim();
+    const industry = req.query.industry || '';
+    const status = req.query.status || '';
+
     let competitors = [];
-    try {
-      competitors = await Competitor.find().lean();
-      if (competitors.length === 0) {
-        // If MongoDB is empty, fall back to JSON store
+
+    const now = Date.now();
+    if (!competitorsCache || now - cacheTime > CACHE_DURATION) {
+      try {
+        competitors = await Competitor.find().lean();
+        if (competitors.length === 0) {
+          competitors = await get('competitors');
+        }
+      } catch (err) {
         competitors = await get('competitors');
       }
-    } catch (err) {
-      competitors = await get('competitors');
+      competitorsCache = competitors;
+      cacheTime = now;
+    } else {
+      competitors = competitorsCache;
     }
-    res.json({ competitors, total: competitors.length });
+
+    let filtered = competitors.filter((c) => {
+      const matchesSearch =
+        !search ||
+        c.name?.toLowerCase().includes(search) ||
+        c.website?.toLowerCase().includes(search) ||
+        c.industry?.toLowerCase().includes(search) ||
+        c.status?.toLowerCase().includes(search);
+
+      const matchesIndustry =
+        !industry || c.industry === industry;
+
+      const matchesStatus =
+        !status || c.status === status;
+
+      return matchesSearch && matchesIndustry && matchesStatus;
+    });
+
+    res.json({
+      competitors: filtered,
+      total: filtered.length
+    });
+
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to load competitors' });
   }
 });
 
-// GET /api/competitors/:id
-router.get('/:id', async (req, res) => {
-  try {
-    let competitor = null;
-    try {
-      competitor = await Competitor.findById(req.params.id).lean();
-    } catch (err) {
-      const id = parseInt(req.params.id);
-      competitor = await findById('competitors', id);
+// Helper function to generate demo data for a new competitor
+function generateDemoData() {
+  return {
+    marketShare: Math.random() * 20 + 5, // 5-25%
+    metrics: {
+      webTraffic: Math.floor(Math.random() * 2000000) + 500000,
+      growthRate: Math.random() * 25 - 5, // -5% to 25%
+      customerSatisfaction: Math.random() * 2 + 3.5 // 3.5-5.5
+    },
+    socialMedia: {
+      twitter: Math.floor(Math.random() * 200000) + 10000,
+      linkedin: Math.floor(Math.random() * 150000) + 5000,
+      facebook: Math.floor(Math.random() * 350000) + 20000
     }
-    if (!competitor) return res.status(404).json({ error: 'Competitor not found' });
-    res.json(competitor);
+  };
+}
+
+// POST /api/competitors - Add a new competitor
+router.post('/', async (req, res) => {
+  try {
+    const { name, website, status, industry, marketShare, metrics, socialMedia } = req.body;
+
+    if (!name || !website) {
+      return res.status(400).json({ error: 'Name and website are required' });
+    }
+
+    const id = await nextId('competitors');
+
+    // Generate demo data if not provided
+    const demoData = generateDemoData();
+
+    const newCompetitor = {
+      id,
+      name,
+      website,
+      status: status || 'active',
+      industry: industry || 'Technology',
+      marketShare: marketShare || demoData.marketShare,
+      metrics: metrics || demoData.metrics,
+      socialMedia: socialMedia || demoData.socialMedia
+    };
+
+    await append('competitors', newCompetitor);
+
+    // Invalidate cache
+    competitorsCache = null;
+
+    res.status(201).json(newCompetitor);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Failed to load competitor' });
+    res.status(500).json({ error: 'Failed to add competitor' });
   }
 });
 

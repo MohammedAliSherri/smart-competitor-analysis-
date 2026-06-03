@@ -138,8 +138,10 @@ async function loginUser() {
 
 function logoutUser() {
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('token');
     localStorage.removeItem('user');
-    // simple UI update: reload
+    // Redirect to login/signup page
+    window.location.hash = '#login';
     window.location.reload();
 }
 
@@ -201,30 +203,30 @@ function showLoggedInState() {
         const existing = navContainer.querySelectorAll('.auth-item');
         existing.forEach(e => e.remove());
 
-        const aboutEl = document.createElement('a');
-        aboutEl.className = 'nav-link auth-item';
-        aboutEl.href = '#about';
-        aboutEl.innerHTML = '<i class="fas fa-info-circle mr-2"></i>About Us';
-        aboutEl.addEventListener('click', (e) => {
-            e.preventDefault();
-            showAboutModal();
+        const profileEl = document.createElement('a');
+        profileEl.className = 'nav-link auth-item';
+        profileEl.href = '#profile';
+        profileEl.innerHTML = '<i class="fas fa-user-circle mr-2"></i>' + (user?.name || 'Account');
+        profileEl.addEventListener('click', (e) => { 
+            e.preventDefault(); 
+            navigateToSection('profile');
+            loadProfileData();
         });
 
-        const userEl = document.createElement('a');
-        userEl.className = 'nav-link auth-item';
-        userEl.href = '#';
-        userEl.innerHTML = '<i class="fas fa-user-circle mr-2"></i>' + (user?.name || 'Account');
-        userEl.addEventListener('click', (e) => { e.preventDefault(); });
+    navContainer.appendChild(profileEl);
 
-        const logoutEl = document.createElement('a');
-        logoutEl.className = 'nav-link auth-item';
-        logoutEl.href = '#';
-        logoutEl.innerHTML = '<i class="fas fa-sign-out-alt mr-2"></i>Logout';
-        logoutEl.addEventListener('click', (e) => { e.preventDefault(); logoutUser(); });
-
-    navContainer.appendChild(aboutEl);
-    navContainer.appendChild(userEl);
-    navContainer.appendChild(logoutEl);
+    // Update home page buttons
+    const homeSignInBtn = document.getElementById('homeSignInBtn');
+    const homeSignUpBtn = document.getElementById('homeSignUpBtn');
+    const homeDashboardBtn = document.getElementById('homeDashboardBtn');
+    
+    if (homeSignInBtn) homeSignInBtn.classList.add('hidden');
+    if (homeSignUpBtn) homeSignUpBtn.classList.add('hidden');
+    if (homeDashboardBtn) homeDashboardBtn.classList.remove('hidden');
+    
+    // Ensure About Us icon is visible
+    const aboutLink = navContainer.querySelector('a[title="About Us"]');
+    if (aboutLink) aboutLink.style.display = 'inline-block';
 }
 
 // Helper function to navigate to a section
@@ -323,23 +325,34 @@ document.addEventListener('DOMContentLoaded', () => {
     
     console.log('You can test navigation with: testSignup() or testLogin()');
     
-    // Handle initial hash or default to login FIRST
+    // Handle initial hash or default to home
     setTimeout(() => {
+        // Show cookies popup first time
+        if (!localStorage.getItem('cookieAccepted')) {
+            showCookieConsent();
+        }
+
+        const token = localStorage.getItem('auth_token');
+        
         if (window.location.hash) {
             const sectionId = window.location.hash.substring(1);
             console.log('Loading section from URL hash:', sectionId);
             navigateToSection(sectionId);
             
             // Only load data if on dashboard/other sections (not auth pages)
-            if (sectionId !== 'login' && sectionId !== 'signup') {
-                loadDashboard();
-                loadCompetitors();
-                loadAlerts();
+            if (sectionId !== 'login' && sectionId !== 'signup' && sectionId !== 'profile') {
+                if (token) {
+                    loadDashboard();
+                    loadCompetitors();
+                    loadAlerts();
+                }
+            } else if (sectionId === 'profile' && token) {
+                loadProfileData();
             }
         } else {
-            // No hash, default to login
-            console.log('No hash, defaulting to login');
-            navigateToSection('login');
+            // No hash, default to home
+            console.log('No hash, defaulting to home');
+            navigateToSection('home');
         }
     }, 50);
 });
@@ -399,7 +412,15 @@ function setupNavigation() {
 // Load dashboard data
 async function loadDashboard() {
     try {
-        const response = await axios.get(API_BASE_URL + '/dashboard/stats');
+        // Try to load AI-enhanced stats first, fallback to regular stats
+        let response;
+        try {
+            response = await axios.get(API_BASE_URL + '/ai/dashboard-stats');
+        } catch (aiError) {
+            console.log('AI stats unavailable, using regular stats');
+            response = await axios.get(API_BASE_URL + '/dashboard/stats');
+        }
+        
         dashboardStats = response.data;
 
         // Update stats cards
@@ -407,6 +428,11 @@ async function loadDashboard() {
         document.getElementById('statActive').textContent = dashboardStats.activeMonitoring;
         document.getElementById('statAlerts').textContent = dashboardStats.totalAlerts;
         document.getElementById('statMarket').textContent = dashboardStats.avgMarketShare + '%';
+
+        // Display AI prediction if available
+        if (dashboardStats.aiPrediction && dashboardStats.aiEnhanced) {
+            displayAiPrediction(dashboardStats.aiPrediction);
+        }
 
         // Load charts
         loadMarketShareChart();
@@ -418,6 +444,41 @@ async function loadDashboard() {
         console.error('Error loading dashboard:', error);
         showError('Failed to load dashboard data');
     }
+}
+
+// Display AI prediction banner
+function displayAiPrediction(prediction) {
+    const statsCards = document.getElementById('statsCards');
+    if (!statsCards) return;
+
+    // Remove existing prediction if any
+    const existingPrediction = document.getElementById('aiPredictionBanner');
+    if (existingPrediction) {
+        existingPrediction.remove();
+    }
+
+    // Create prediction banner
+    const banner = document.createElement('div');
+    banner.id = 'aiPredictionBanner';
+    banner.className = 'col-span-full mb-4';
+    banner.innerHTML = `
+        <div class="bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-lg shadow-lg p-4">
+            <div class="flex items-start">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-brain text-2xl mr-3"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 class="font-bold text-lg mb-1">AI Market Prediction</h3>
+                    <p class="text-blue-50">${prediction}</p>
+                </div>
+                <div class="flex-shrink-0">
+                    <span class="bg-white/20 px-3 py-1 rounded-full text-xs font-medium">AI-Powered</span>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    statsCards.parentNode.insertBefore(banner, statsCards);
 }
 
 // Load market share chart
@@ -582,23 +643,23 @@ function renderCompetitors(data) {
                 </div>
                 <div class="metric-item">
                     <p class="metric-label">Web Traffic</p>
-                    <p class="metric-value">${formatNumber(comp.metrics.webTraffic)}</p>
+                    <p class="metric-value">${formatNumber(comp.metrics?.webTraffic || 0)}</p>
                 </div>
                 <div class="metric-item">
                     <p class="metric-label">Growth Rate</p>
-                    <p class="metric-value text-green-600">+${comp.metrics.growthRate}%</p>
+                    <p class="metric-value text-green-600">+${(comp.metrics?.growthRate || 0).toFixed(1)}%</p>
                 </div>
                 <div class="metric-item">
                     <p class="metric-label">Satisfaction</p>
-                    <p class="metric-value">${comp.metrics.customerSatisfaction}/5</p>
+                    <p class="metric-value">${(comp.metrics?.customerSatisfaction || 0).toFixed(1)}/5</p>
                 </div>
             </div>
             
             <div class="flex items-center justify-between text-sm">
                 <div class="flex items-center gap-4 text-gray-600">
-                    <span><i class="fab fa-twitter text-blue-400"></i> ${formatNumber(comp.socialMedia.twitter)}</span>
-                    <span><i class="fab fa-linkedin text-blue-600"></i> ${formatNumber(comp.socialMedia.linkedin)}</span>
-                    <span><i class="fab fa-facebook text-blue-700"></i> ${formatNumber(comp.socialMedia.facebook)}</span>
+                    <span><i class="fab fa-twitter text-blue-400"></i> ${formatNumber(comp.socialMedia?.twitter || 0)}</span>
+                    <span><i class="fab fa-linkedin text-blue-600"></i> ${formatNumber(comp.socialMedia?.linkedin || 0)}</span>
+                    <span><i class="fab fa-facebook text-blue-700"></i> ${formatNumber(comp.socialMedia?.facebook || 0)}</span>
                 </div>
                 <button class="text-blue-600 hover:text-blue-800 font-semibold" onclick="viewCompetitorDetails(${comp.id})">
                     View Details <i class="fas fa-arrow-right ml-1"></i>
@@ -794,36 +855,69 @@ async function loadAnalytics() {
 // Setup filters
 function setupFilters() {
     const searchInput = document.getElementById('searchInput');
+    const industryFilter = document.getElementById('industryFilter');
+    const statusFilter = document.getElementById('statusFilter');
     
     if (searchInput) {
         searchInput.addEventListener('input', debounce(applyFilters, 300));
     }
+    
+    if (industryFilter) {
+        industryFilter.addEventListener('change', applyFilters);
+    }
+    
+    if (statusFilter) {
+        statusFilter.addEventListener('change', applyFilters);
+    }
 }
 
 // Apply filters
-function applyFilters() {
-    const search = document.getElementById('searchInput')?.value.toLowerCase() || '';
+async function applyFilters() {
+    const search = document.getElementById('searchInput')?.value || '';
     const industry = document.getElementById('industryFilter')?.value || '';
     const status = document.getElementById('statusFilter')?.value || '';
     
-    let filtered = competitors;
-    
-    if (search) {
-        filtered = filtered.filter(c => 
-            c.name.toLowerCase().includes(search) || 
-            c.website.toLowerCase().includes(search)
-        );
+    try {
+        // Build query parameters
+        const params = new URLSearchParams();
+        if (search) params.append('search', search);
+        if (industry) params.append('industry', industry);
+        if (status) params.append('status', status);
+        
+        // Fetch filtered data from backend
+        const response = await axios.get(API_BASE_URL + '/competitors?' + params.toString());
+        const filtered = response.data.competitors;
+        
+        // Update global competitors array
+        competitors = filtered;
+        
+        renderCompetitors(filtered);
+    } catch (error) {
+        console.error('Error applying filters:', error);
+        // Fallback to local filtering
+        const search = document.getElementById('searchInput')?.value.toLowerCase() || '';
+        const industry = document.getElementById('industryFilter')?.value || '';
+        const status = document.getElementById('statusFilter')?.value || '';
+        
+        let filtered = competitors;
+        
+        if (search) {
+            filtered = filtered.filter(c => 
+                c.name.toLowerCase().includes(search) || 
+                c.website.toLowerCase().includes(search)
+            );
+        }
+        
+        if (industry) {
+            filtered = filtered.filter(c => c.industry === industry);
+        }
+        
+        if (status) {
+            filtered = filtered.filter(c => c.status === status);
+        }
+        
+        renderCompetitors(filtered);
     }
-    
-    if (industry) {
-        filtered = filtered.filter(c => c.industry === industry);
-    }
-    
-    if (status) {
-        filtered = filtered.filter(c => c.status === status);
-    }
-    
-    renderCompetitors(filtered);
 }
 
 // View competitor details
@@ -883,9 +977,18 @@ function debounce(func, wait) {
     };
 }
 
-// Load analysis results
+// Load analysis results with AI insights
 async function loadAnalysisResults() {
     try {
+        // Try to get AI-enhanced analysis first
+        let aiAnalyses = [];
+        try {
+            const aiResponse = await axios.get(API_BASE_URL + '/ai/competitor-analysis');
+            aiAnalyses = aiResponse.data.analyses || [];
+        } catch (aiError) {
+            console.log('AI analysis unavailable, using regular analysis');
+        }
+
         const response = await axios.get(API_BASE_URL + '/dashboard/analysis');
         const analysis = response.data.analysis;
 
@@ -895,8 +998,15 @@ async function loadAnalysisResults() {
         container.innerHTML = '';
 
         analysis.forEach(item => {
+            // Find AI analysis for this competitor
+            const aiAnalysis = aiAnalyses.find(ai => 
+                ai.competitorName === item.name || 
+                ai.competitorId === item.id || 
+                ai.competitorId === item._id
+            );
+
             const card = document.createElement('div');
-            card.className = 'analysis-card bg-white p-4 rounded-lg shadow-md mb-4';
+            card.className = 'analysis-card bg-white p-4 rounded-lg shadow-md mb-4 hover:shadow-lg transition-shadow';
             card.innerHTML = `
                 <div class="flex justify-between items-start mb-3">
                     <h3 class="text-lg font-semibold text-gray-800">${item.name}</h3>
@@ -913,6 +1023,17 @@ async function loadAnalysisResults() {
                         }">${item.opportunityLevel} Opportunity</span>
                     </div>
                 </div>
+                ${aiAnalysis ? `
+                <div class="bg-blue-50 border-l-4 border-blue-500 p-3 mb-3 rounded">
+                    <div class="flex items-start">
+                        <i class="fas fa-robot text-blue-600 text-lg mr-2 mt-1"></i>
+                        <div>
+                            <p class="text-xs font-semibold text-blue-800 mb-1">AI Analysis</p>
+                            <p class="text-sm text-gray-700 leading-relaxed">${aiAnalysis.analysis}</p>
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
                 <div class="grid grid-cols-2 gap-4 mb-3">
                     <div>
                         <p class="text-sm text-gray-600">Overall Score</p>
@@ -947,7 +1068,107 @@ async function loadAnalysisResults() {
         console.error('Error loading analysis:', error);
     }
 }
+// -------- AI Insights Functions --------
+// Fetch AI insights from backend
+async function fetchAiInsights(windowDays = 14) {
+    try {
+        const response = await axios.post(API_BASE_URL + '/ai/insights', {
+            windowDays: windowDays
+        }, {
+            headers: { 'Content-Type': 'application/json' }
+        });
+        return response.data;
+    } catch (error) {
+        console.error('Error fetching AI insights:', error);
+        throw error;
+    }
+}
 
+// Handle AI insights button click
+async function handleAiInsights() {
+    const aiButton = document.getElementById('aiInsightsBtn');
+    const aiContainer = document.getElementById('aiInsightsContainer');
+    const aiContent = document.getElementById('aiInsightsContent');
+    
+    if (!aiButton || !aiContainer || !aiContent) {
+        console.error('AI insights elements not found');
+        return;
+    }
+
+    // Show loading state
+    aiButton.disabled = true;
+    aiButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Generating AI Insights...';
+    aiContainer.style.display = 'block';
+    aiContent.innerHTML = '<div class="text-center py-8"><i class="fas fa-spinner fa-spin text-4xl text-blue-600"></i><p class="mt-4 text-gray-600">Analyzing your competitive data...</p></div>';
+
+    try {
+        const data = await fetchAiInsights(14);
+        
+        // Display the insights
+        aiContent.innerHTML = `
+            <div class="prose max-w-none">
+                <div class="bg-gradient-to-r from-blue-50 to-purple-50 p-4 rounded-lg mb-4">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center">
+                            <i class="fas fa-robot text-3xl text-blue-600 mr-3"></i>
+                            <div>
+                                <h3 class="text-lg font-bold text-gray-800 mb-0">AI-Generated Insights</h3>
+                                <p class="text-sm text-gray-600 mb-0">Analyzed ${data.dataSnapshot?.competitorCount || 0} competitors and ${data.dataSnapshot?.alertCount || 0} recent alerts</p>
+                            </div>
+                        </div>
+                        <span class="text-xs bg-green-100 text-green-800 px-3 py-1 rounded-full">Latest</span>
+                    </div>
+                </div>
+                <div class="ai-insights-text whitespace-pre-wrap text-gray-700 leading-relaxed">
+                    ${formatAiText(data.text)}
+                </div>
+            </div>
+        `;
+        
+        // Reset button
+        aiButton.disabled = false;
+        aiButton.innerHTML = '<i class="fas fa-magic mr-2"></i>Regenerate AI Insights';
+        
+    } catch (error) {
+        console.error('AI Insights Error:', error);
+        aiContent.innerHTML = `
+            <div class="bg-red-50 border border-red-200 rounded-lg p-6">
+                <div class="flex items-start">
+                    <i class="fas fa-exclamation-triangle text-red-600 text-2xl mr-3 mt-1"></i>
+                    <div>
+                        <h4 class="text-lg font-semibold text-red-800 mb-2">Failed to Generate Insights</h4>
+                        <p class="text-red-700 mb-2">${error.response?.data?.error || error.message || 'An error occurred'}</p>
+                        ${error.response?.data?.hint ? `<p class="text-sm text-red-600 mt-2"><strong>Hint:</strong> ${error.response.data.hint}</p>` : ''}
+                        <p class="text-sm text-red-600 mt-3">Please ensure:</p>
+                        <ul class="list-disc list-inside text-sm text-red-600 mt-1 ml-2">
+                            <li>The backend server is running</li>
+                            <li>OPENAI_API_KEY is set in backend/.env</li>
+                            <li>You have an active OpenAI API subscription</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        aiButton.disabled = false;
+        aiButton.innerHTML = '<i class="fas fa-magic mr-2"></i>Try Again';
+    }
+}
+
+// Format AI text for better display
+function formatAiText(text) {
+    if (!text) return '';
+    
+    // Convert markdown-style formatting to HTML
+    return text
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>') // Bold
+        .replace(/\*(.+?)\*/g, '<em>$1</em>') // Italic
+        .replace(/^### (.+)$/gm, '<h3 class="text-xl font-bold text-gray-800 mt-6 mb-3">$1</h3>') // H3
+        .replace(/^## (.+)$/gm, '<h2 class="text-2xl font-bold text-gray-800 mt-6 mb-3">$1</h2>') // H2
+        .replace(/^# (.+)$/gm, '<h1 class="text-3xl font-bold text-gray-800 mt-6 mb-3">$1</h1>') // H1
+        .replace(/^\d+\.\s+(.+)$/gm, '<div class="ml-4 mb-2">$1</div>') // Numbered lists
+        .replace(/^[-•]\s+(.+)$/gm, '<div class="ml-4 mb-2">• $1</div>'); // Bullet points
+}
 // Scrape data for all competitors
 async function scrapeAllCompetitors() {
     try {
@@ -987,4 +1208,317 @@ async function scrapeAllCompetitors() {
 function showError(message) {
     console.error(message);
     // Could implement a toast notification here
+}
+
+function showAddCompetitorModal() {
+    document.getElementById('addCompetitorModal').classList.remove('hidden');
+}
+
+function closeAddCompetitorModal() {
+    document.getElementById('addCompetitorModal').classList.add('hidden');
+    // Clear form
+    document.getElementById('competitorName').value = '';
+    document.getElementById('competitorWebsite').value = '';
+    document.getElementById('competitorIndustry').value = '';
+    document.getElementById('competitorStatus').value = 'active';
+    document.getElementById('addCompetitorError').classList.add('hidden');
+}
+
+async function addCompetitor() {
+    const name = document.getElementById('competitorName').value.trim();
+    const website = document.getElementById('competitorWebsite').value.trim();
+    const industry = document.getElementById('competitorIndustry').value;
+    const status = document.getElementById('competitorStatus').value;
+
+    const errorEl = document.getElementById('addCompetitorError');
+    errorEl.classList.add('hidden');
+
+    if (!name || !website) {
+        errorEl.textContent = 'Name and website are required';
+        errorEl.classList.remove('hidden');
+        return;
+    }
+
+    try {
+        const response = await axios.post(`${API_BASE_URL}/competitors`, {
+            name,
+            website,
+            industry,
+            status
+        });
+        console.log('Competitor added:', response.data);
+        closeAddCompetitorModal();
+        // Reload competitors and analytics
+        loadCompetitors();
+        loadAnalytics();
+        loadDashboard();
+    } catch (error) {
+        console.error('Error adding competitor:', error);
+        errorEl.textContent = error.response?.data?.error || 'Failed to add competitor';
+        errorEl.classList.remove('hidden');
+    }
+}
+
+// -------- Profile Page Functions --------
+function loadProfileData() {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!user) {
+        navigateToSection('login');
+        return;
+    }
+
+    // Update profile information
+    document.getElementById('profileName').textContent = user.name || 'User';
+    document.getElementById('profileEmail').textContent = user.email || 'N/A';
+    document.getElementById('profileEditName').value = user.name || '';
+    document.getElementById('profileEditEmail').value = user.email || '';
+
+    // Load profile statistics
+    const competitorCount = competitors.length || 0;
+    const alertCount = alerts.length || 0;
+    const memberDate = new Date(user.createdAt || Date.now()).toLocaleDateString();
+    
+    document.getElementById('profileCompetitorCount').textContent = competitorCount;
+    document.getElementById('profileAlertCount').textContent = alertCount;
+    document.getElementById('profileMemberSince').textContent = memberDate;
+    document.getElementById('profileDashboardViews').textContent = '42'; // Placeholder
+}
+
+// -------- Cookies & Privacy Functions --------
+function showCookieConsent() {
+    const cookieConsent = document.getElementById('cookieConsent');
+    if (cookieConsent) {
+        cookieConsent.style.display = 'flex';
+    }
+}
+
+function acceptCookies() {
+    localStorage.setItem('cookieAccepted', 'true');
+    localStorage.setItem('cookiesAcceptedDate', new Date().toISOString());
+    const cookieConsent = document.getElementById('cookieConsent');
+    if (cookieConsent) {
+        cookieConsent.style.display = 'none';
+    }
+    console.log('Cookies accepted');
+}
+
+function declineCookies() {
+    localStorage.setItem('cookieAccepted', 'false');
+    const cookieConsent = document.getElementById('cookieConsent');
+    if (cookieConsent) {
+        cookieConsent.style.display = 'none';
+    }
+    console.log('Cookies declined');
+}
+
+// -------- Password Change Functions --------
+function openPasswordChangeModal() {
+    document.getElementById('passwordChangeModal').style.display = 'flex';
+    // Clear form
+    document.getElementById('currentPassword').value = '';
+    document.getElementById('newPassword').value = '';
+    document.getElementById('confirmPassword').value = '';
+    document.getElementById('passwordChangeError').style.display = 'none';
+    document.getElementById('passwordChangeSuccess').style.display = 'none';
+}
+
+function closePasswordChangeModal() {
+    document.getElementById('passwordChangeModal').style.display = 'none';
+}
+
+async function saveProfileChanges() {
+    try {
+        const name = document.getElementById('profileEditName').value.trim();
+        
+        if (!name) {
+            alert('Please enter your name');
+            return;
+        }
+        
+        const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+        const response = await axios.put(API_BASE_URL + '/auth/profile',
+            { name },
+            { headers: { Authorization: `Bearer ${token}` } }
+        );
+        
+        // Update localStorage with new name
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        user.name = name;
+        localStorage.setItem('user', JSON.stringify(user));
+        
+        // Reload profile data to refresh the display
+        loadProfileData();
+        
+        alert('Profile updated successfully!');
+    } catch (err) {
+        console.error('Profile update error:', err);
+        alert('Failed to update profile: ' + (err.response?.data?.error || err.message));
+    }
+}
+
+async function handlePasswordChange(event) {
+    event.preventDefault();
+    
+    const oldPassword = document.getElementById('currentPassword').value;
+    const newPassword = document.getElementById('newPassword').value;
+    const confirmPassword = document.getElementById('confirmPassword').value;
+    const errorDiv = document.getElementById('passwordChangeError');
+    const successDiv = document.getElementById('passwordChangeSuccess');
+    
+    errorDiv.style.display = 'none';
+    successDiv.style.display = 'none';
+    
+    // Validate passwords match
+    if (newPassword !== confirmPassword) {
+        errorDiv.textContent = 'New passwords do not match';
+        errorDiv.style.display = 'block';
+        return;
+    }
+    
+    // Validate password length
+    if (newPassword.length < 6) {
+        errorDiv.textContent = 'New password must be at least 6 characters long';
+        errorDiv.style.display = 'block';
+        return;
+    }
+    
+    try {
+        const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+        const response = await axios.post(API_BASE_URL + '/auth/change-password', 
+            { oldPassword, newPassword },
+            { headers: { Authorization: `Bearer ${token}` } }
+        );
+        
+        successDiv.textContent = 'Password changed successfully! You will be logged out shortly.';
+        successDiv.style.display = 'block';
+        
+        setTimeout(() => {
+            closePasswordChangeModal();
+            logoutUser();
+        }, 2000);
+    } catch (err) {
+        console.error('Password change error:', err);
+        errorDiv.textContent = err.response?.data?.error || 'Failed to change password';
+        errorDiv.style.display = 'block';
+    }
+}
+
+// -------- PDF Export Functions --------
+async function exportReportsPDF() {
+    try {
+        const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        
+        if (!token) {
+            alert('You must be logged in to export data');
+            return;
+        }
+        
+        // Fetch report data from backend
+        const response = await axios.get(API_BASE_URL + '/reports/export-data',
+            { headers: { Authorization: `Bearer ${token}` } }
+        );
+        
+        const reportData = response.data;
+        
+        // Generate PDF using HTML content
+        generateAndDownloadPDF(reportData, user);
+    } catch (err) {
+        console.error('Export error:', err);
+        alert('Failed to export reports: ' + (err.response?.data?.error || err.message));
+    }
+}
+
+function generateAndDownloadPDF(reportData, user) {
+    // Create HTML content for PDF
+    const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <style>
+                body { font-family: Arial, sans-serif; margin: 20px; line-height: 1.6; color: #333; }
+                h1 { color: #1f2937; border-bottom: 3px solid #3b82f6; padding-bottom: 10px; }
+                h2 { color: #374151; margin-top: 30px; border-left: 4px solid #3b82f6; padding-left: 10px; }
+                .header { background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+                .header p { margin: 5px 0; }
+                .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0; }
+                .stat-box { background: #f3f4f6; padding: 15px; border-radius: 8px; border-left: 4px solid #3b82f6; }
+                .stat-value { font-size: 24px; font-weight: bold; color: #3b82f6; }
+                .stat-label { color: #6b7280; font-size: 14px; }
+                .alert { background: #fff5f5; padding: 12px; margin: 10px 0; border-left: 4px solid #ef4444; border-radius: 4px; }
+                .alert-title { font-weight: bold; color: #991b1b; }
+                .alert-text { color: #7f1d1d; font-size: 14px; }
+                .competitor { background: #f0f9ff; padding: 12px; margin: 10px 0; border-left: 4px solid #3b82f6; border-radius: 4px; }
+                .competitor-name { font-weight: bold; color: #1e40af; }
+                .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 12px; color: #9ca3af; text-align: center; }
+                .date { color: #6b7280; font-size: 14px; }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>📊 Competitor Analysis Report</h1>
+                <p><strong>User:</strong> ${user.name || 'User'}</p>
+                <p><strong>Email:</strong> ${user.email}</p>
+                <p class="date"><strong>Generated:</strong> ${new Date(reportData.generatedAt).toLocaleString()}</p>
+            </div>
+            
+            <h2>📈 Summary Statistics</h2>
+            <div class="stats">
+                <div class="stat-box">
+                    <div class="stat-label">Total Competitors</div>
+                    <div class="stat-value">${reportData.totalCompetitors}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">Total Alerts</div>
+                    <div class="stat-value">${reportData.totalAlerts}</div>
+                </div>
+            </div>
+            
+            <h2>🔔 Recent Alerts</h2>
+            ${reportData.alerts.length > 0 ? reportData.alerts.map(alert => `
+                <div class="alert">
+                    <div class="alert-title">${alert.competitor || 'Unknown'} - ${alert.type || 'Update'}</div>
+                    <div class="alert-text">${alert.message || alert.description || 'Alert details'}</div>
+                    <div class="date">${alert.timestamp ? new Date(alert.timestamp).toLocaleString() : new Date().toLocaleString()}</div>
+                </div>
+            `).join('') : '<p style="color: #6b7280;">No alerts available</p>'}
+            
+            <h2>🏢 Tracked Competitors</h2>
+            ${reportData.competitors.length > 0 ? reportData.competitors.slice(0, 10).map(competitor => `
+                <div class="competitor">
+                    <div class="competitor-name">${competitor.name || 'Unknown Company'}</div>
+                    <p style="margin: 5px 0; font-size: 14px;"><strong>Website:</strong> ${competitor.website || 'N/A'}</p>
+                    <p style="margin: 5px 0; font-size: 14px;"><strong>Industry:</strong> ${competitor.industry || 'N/A'}</p>
+                </div>
+            `).join('') : '<p style="color: #6b7280;">No competitors available</p>'}
+            
+            <div class="footer">
+                <p>This report was automatically generated by Rivanta - Smart Competitor Analysis Platform</p>
+                <p>&copy; ${new Date().getFullYear()} Rivanta. All rights reserved.</p>
+            </div>
+        </body>
+        </html>
+    `;
+    
+    // Convert HTML to PDF using browser print functionality or create blob
+    const printWindow = window.open('', '', 'height=400,width=800');
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+    printWindow.focus();
+    
+    // Print to PDF
+    setTimeout(() => {
+        printWindow.print();
+    }, 250);
+    
+    // Alternative: Download as HTML file
+    const blob = new Blob([htmlContent], { type: 'text/html' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `competitor-report-${new Date().toISOString().split('T')[0]}.html`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
 }
